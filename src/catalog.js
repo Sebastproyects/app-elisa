@@ -13,6 +13,7 @@ export const MODES = {
   half: { kind: 'num', step: 0.5, unit: 'unidades',  name: 'unidades (con mitades)' },
   pack: { kind: 'num', step: 1,   unit: 'paquetes',  name: 'paquetes' },
   lt:   { kind: 'num', step: 0.5, unit: 'litros',    name: 'litros' },
+  bot:  { kind: 'num', step: 0.5, unit: 'botellas grandes', name: 'botellas grandes' },
   bar:  { kind: 'bar', max: 1, step: 0.125,          name: 'barra 0 a 1' },
   bar5: { kind: 'bar', max: 5, step: 0.5,            name: 'barra 0 a 5' },
   yn:   { kind: 'yn',                                name: 'hay / no hay' },
@@ -33,13 +34,13 @@ export const ROLES = {
 export const ROLE_OWNER = { puesto1: 'p1', puesto2: 'p2', produccion: 'prod' };
 
 export const SECTIONS = [
-  'Sándwiches', 'Aguas', 'Jugos', 'Gelatinas', 'Plásticos y bolsas', 'Desayuno y aguas', 'Empanadas',
+  'Sándwiches', 'Aguas', 'Jugos', 'Gelatinas', 'Plásticos y bolsas', 'Limpieza', 'Desayuno y aguas', 'Empanadas',
   'Cabeza', 'Pollo', 'Verduras', 'Frutas', 'Aderezos', 'Gaseosas',
 ];
 
 // Versión del catálogo. Al subirla, el script scheduler/migrate.mjs actualiza los productos
 // ya cargados en Firestore (solo los campos de patchFields) y borra los de MIGRATION_DELETE.
-export const CATALOG_VERSION = 9;
+export const CATALOG_VERSION = 10;
 // Cambios puntuales de campos que patchFields no toca (solo se aplican al subir la versión).
 export const MIGRATION_SET = {
   gel_fresa: { camino: 'B' },
@@ -128,6 +129,22 @@ export const PRODUCTS = [
   P('bp2', 'Bolsa de papel 2', 'Plásticos y bolsas', 'p1', 'C', ['pack']),
   P('bp3', 'Bolsa de papel 3', 'Plásticos y bolsas', 'p1', 'C', ['pack']),
 
+  // ---------- PUESTO 1 · Limpieza (pedidos que atiende Elisa) ----------
+  P('lejia', 'Lejía', 'Limpieza', 'p1', 'C', ['un']),
+  P('detergente', 'Detergente', 'Limpieza', 'p1', 'C', ['un']),
+  P('lavavajillas', 'Lavavajillas', 'Limpieza', 'p1', 'C', ['un']),
+  P('lavavaj_liq', 'Lavavajillas líquido', 'Limpieza', 'p1', 'C', ['un']),
+  P('poett', 'Poett', 'Limpieza', 'p1', 'C', ['un']),
+  P('jabon', 'Jabón', 'Limpieza', 'p1', 'C', ['un']),
+  P('matamoscas', 'Matamoscas', 'Limpieza', 'p1', 'C', ['un']),
+  P('limpiatodo', 'Limpia todo', 'Limpieza', 'p1', 'C', ['un']),
+  P('limpiavidrios', 'Limpia vidrios', 'Limpieza', 'p1', 'C', ['un']),
+  P('trapos_am', 'Trapos amarillos', 'Limpieza', 'p1', 'C', ['un']),
+  P('esp_metal', 'Esponja de metal', 'Limpieza', 'p1', 'C', ['un']),
+  P('esp_am', 'Esponja amarilla', 'Limpieza', 'p1', 'C', ['un']),
+  P('esp_verde', 'Esponja verde', 'Limpieza', 'p1', 'C', ['un']),
+  P('trapos', 'Trapos', 'Limpieza', 'p1', 'C', ['un']),
+
   // ---------- PUESTO 1 · Gelatinas ----------
   P('gel_fresa', 'Gelatina de fresa', 'Gelatinas', 'p1', 'B', ['bar'], { units: { bar: 'posillo' }, full: 'posillo lleno' }),
   P('gel_pina', 'Gelatina de piña', 'Gelatinas', 'p1', 'B', ['bar'], { units: { bar: 'posillo' }, full: 'posillo lleno' }),
@@ -135,9 +152,9 @@ export const PRODUCTS = [
   P('cucharilla', 'Cucharilla', 'Plásticos y bolsas', 'p1', 'C', ['pack']),
 
   // ---------- PUESTO 1 · Desayuno y aguas ----------
-  P('quinua', 'Desayuno de quinua', 'Aguas', 'p1', 'A', ['bar', 'lt'], { ...BALDE, leftOnly: true, noReport: true }),
-  P('agua_pina', 'Agua de piña', 'Aguas', 'p1', 'A', ['bar', 'lt'], { ...BALDE, leftOnly: true, noReport: true }),
-  P('agua_mara', 'Agua de maracuyá', 'Aguas', 'p1', 'A', ['bar', 'lt'], { ...BALDE, leftOnly: true, noReport: true }),
+  P('quinua', 'Desayuno de quinua', 'Aguas', 'p1', 'A', ['bot', 'bar', 'lt'], { ...BALDE, leftOnly: true, noReport: true }),
+  P('agua_pina', 'Agua de piña', 'Aguas', 'p1', 'A', ['bot', 'bar', 'lt'], { ...BALDE, leftOnly: true, noReport: true }),
+  P('agua_mara', 'Agua de maracuyá', 'Aguas', 'p1', 'A', ['bot', 'bar', 'lt'], { ...BALDE, leftOnly: true, noReport: true }),
   P('agua_manz', 'Agua de manzana', 'Aguas', 'p1', 'A', ['bar', 'lt'], { ...BALDE, leftOnly: true, noReport: false }),
   P('agua_herv', 'Agua hervida', 'Aguas', 'p1', 'A', ['lt', 'un'], { units: { un: 'porciones de 500 ml' } }),
   P('bolsa1', 'Bolsa de 1 porción', 'Plásticos y bolsas', 'p1', 'C', ['pack']),

@@ -101,7 +101,7 @@ function fmtQty(p, st) {
   const mode = st.mode || p.modes[0];
   const m = MODES[mode];
   if (!m) return '';
-  if (m.kind === 'num') return `${fracText(+st.qty)} ${unitOf(p, mode)}`;
+  if (m.kind === 'num') return `${fracText(+st.qty)} ${mode === 'bot' && +st.qty <= 1 ? 'botella grande' : unitOf(p, mode)}`;
   if (m.kind === 'bar') {
     if (m.max === 1 && +st.qty === 1 && p.full) return p.full;
     return `${fracText(+st.qty)} ${m.max === 1 && +st.qty < 1 ? deDe(unitOf(p, mode) || '') : (unitOf(p, mode) || '')}${m.max > 1 ? ` de ${m.max}` : ''}`.trim();
