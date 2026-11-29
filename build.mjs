@@ -54,6 +54,7 @@ await build({
   plugins: test ? [obfuscate] : [obfuscate],
   logLevel: 'info',
 });
+cpSync('src/fotos', `${out}/fotos`, { recursive: true });
 for (const f of readdirSync('src')) {
   if (/\.(html|css|png|mp3|webmanifest)$/.test(f)) cpSync(`src/${f}`, `${out}/${f}`);
   if (f === 'sw.js') writeFileSync(`${out}/${f}`, readFileSync(`src/${f}`, 'utf8').replace('__BUILD__', BUILD));

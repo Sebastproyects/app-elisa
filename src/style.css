@@ -445,3 +445,6 @@ button:active{transform:scale(.97)}
 .cu-r{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--line);font-size:.9rem}
 .cu-r:last-child{border-bottom:0}
 .cu-r b{text-align:right;font-variant-numeric:tabular-nums}
+
+.cu-img.ref{object-fit:contain;background:#fff;padding:4%}
+.cu-ph:has(.ref){background:#fff}

@@ -2,6 +2,9 @@
 // Este archivo solo arma el HTML; los toques se manejan en app.js.
 import { CUENTAS } from './catalog.js';
 
+// Fotos de referencia que vienen con la app (fondo blanco). Una foto tomada en la app las reemplaza.
+const REF = new Set(['s_lechon', 's_pollo', 's_cabeza', 'quinua', 'pina', 'mara', 'j_surtido', 'j_papaya', 'j_platano', 'j_fresa', 'j_pina']);
+
 // Todo lo que se cuenta, ya separado en grande / pequeño cuando corresponde.
 export const CU_FLAT = [];
 CUENTAS.ventas.forEach((g) => g.items.forEach((it) => {
@@ -35,10 +38,11 @@ export function makeCuentas(h) {
   const photo = (key, name, cls = '') => {
     const ph = S.photos[key];
     if (ph && ph.data) return `<img class="cu-img ${cls}" src="${ph.data}" alt="">`;
+    if (REF.has(key)) return `<img class="cu-img ref ${cls}" src="fotos/${key}.jpg" alt="" loading="lazy">`;
     return `<span class="cu-img none ${cls}"><span>${esc(name)}</span></span>`;
   };
   const photoBtn = (key, name, inner, act) => (S.cuEdit
-    ? `<button class="cu-ph edit" data-act="cu-photo" data-k="${key}">${inner}<span class="cu-cam">${ico('camera', 18)} ${S.photos[key] ? 'Cambiar' : 'Poner foto'}</span></button>`
+    ? `<button class="cu-ph edit" data-act="cu-photo" data-k="${key}">${inner}<span class="cu-cam">${ico('camera', 18)} ${S.photos[key] || REF.has(key) ? 'Cambiar' : 'Poner foto'}</span></button>`
     : act ? `<button class="cu-ph" ${act}>${inner}</button>` : `<div class="cu-ph">${inner}</div>`);
 
   const stepper = (attrs, n) => `<div class="cu-st"><button ${attrs} data-d="-1" aria-label="uno menos" ${n ? '' : 'disabled'}>−</button><b>${n}</b><button ${attrs} data-d="1" aria-label="uno más">+</button></div>`;
