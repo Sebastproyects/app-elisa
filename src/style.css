@@ -448,3 +448,9 @@ button:active{transform:scale(.97)}
 
 .cu-img.ref{object-fit:contain;background:#fff;padding:4%}
 .cu-ph:has(.ref){background:#fff}
+.cu-ph2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.cu-ph2>div{display:flex;flex-direction:column;align-items:center;gap:2px}
+.cu-ph2 .cu-ph{aspect-ratio:3/4}
+.cu-ph2 small{font-size:.66rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.cu-ph2 .cu-img.ref{object-fit:cover;padding:0;transform:scale(1.15)}
+.cu-ph2>div:last-child .cu-img.ref{transform:scale(.92) translateY(4%)}

@@ -4,7 +4,7 @@ import { CUENTAS } from './catalog.js';
 
 // Fotos de referencia que vienen con la app (fondo blanco). Una foto tomada en la app las reemplaza.
 const REF = new Set(['s_lechon', 's_pollo', 's_cabeza', 'quinua', 'pina', 'mara', 'j_surtido', 'j_papaya', 'j_platano', 'j_fresa', 'j_pina',
-  'j_mango', 'j_guayaba', 'j_melon', 'gelatina', 'empanada', 'arabe', 'saltena', 'papa_rell']);
+  'j_mango', 'j_guayaba', 'j_melon', 'gelatina', 'empanada', 'arabe', 'saltena', 'papa_rell', 'quinua_p', 'pina_p']);
 // Productos del catálogo (Sobró) que usan una de esas fotos.
 const REF_ALIAS = { emp_queso: 'empanada', emp_pizza: 'empanada', emp_pollo: 'empanada', emp_mixta: 'empanada', emp_arabe: 'arabe', agua_pina: 'pina', agua_mara: 'mara' };
 const refOf = (key) => (REF.has(key) ? key : REF_ALIAS[key] || null);
@@ -14,7 +14,7 @@ export const CU_FLAT = [];
 CUENTAS.ventas.forEach((g) => g.items.forEach((it) => {
   if (it.sizes) {
     CU_FLAT.push({ key: it.id + '_g', name: it.name + ' grande', short: 'Grande', ph: it.id, sec: g.sec, base: it });
-    CU_FLAT.push({ key: it.id + '_p', name: it.name + ' pequeña', short: 'Pequeña', ph: it.id, sec: g.sec, base: it });
+    CU_FLAT.push({ key: it.id + '_p', name: it.name + ' pequeña', short: 'Pequeña', ph: it.id + '_p', sec: g.sec, base: it });
   } else CU_FLAT.push({ key: it.id, name: it.name, ph: it.id, sec: g.sec, base: it });
 }));
 export const CU_ALL = [...CU_FLAT, ...CUENTAS.extra.map((it) => ({ key: it.id, name: it.name, ph: it.id, sec: 'Otros' }))];
@@ -39,7 +39,10 @@ export function makeCuentas(h) {
   const { esc, ico, S, hhmm } = h;
 
   // Foto del producto (o un recuadro con su nombre mientras no tenga foto).
-  const photo = (key, name, cls = '') => {
+  // El tamaño pequeño (quinua_p) usa su propia foto si la tiene; si no, la del producto.
+  const photo = (key0, name, cls = '') => {
+    const base = key0.replace(/_[gp]$/, '');
+    const key = S.photos[key0] || refOf(key0) || base === key0 ? key0 : base;
     const ph = S.photos[key];
     if (ph && ph.data) return `<img class="cu-img ${cls}" src="${ph.data}" alt="">`;
     if (refOf(key)) return `<img class="cu-img ref ${cls}" src="fotos/${refOf(key)}.jpg" alt="" loading="lazy">`;
@@ -58,7 +61,9 @@ export function makeCuentas(h) {
       return `<h2 class="sec">${esc(g.sec)} <span class="cu-tot">${tot}</span></h2><div class="cu-grid">${g.items.map((it) => {
         if (it.sizes) {
           const gk = it.id + '_g'; const pk = it.id + '_p';
-          return `<div class="cu-card ${(+v[gk] || +v[pk]) ? 'has' : ''}">${photoBtn(it.id, it.name, photo(it.id, it.name))}
+          return `<div class="cu-card ${(+v[gk] || +v[pk]) ? 'has' : ''}"><div class="cu-ph2">
+            <div>${photoBtn(it.id, it.name, photo(it.id, it.name))}<small>Grande</small></div>
+            <div>${photoBtn(pk, it.name, photo(pk, it.name))}<small>Pequeña</small></div></div>
             <div class="cu-nm">${esc(it.name)}</div>
             <div class="cu-sz"><span>Grande</span>${stepper(`data-act="cu-v" data-k="${gk}"`, +v[gk] || 0)}</div>
             <div class="cu-sz"><span>Pequeña</span>${stepper(`data-act="cu-v" data-k="${pk}"`, +v[pk] || 0)}</div></div>`;
