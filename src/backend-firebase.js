@@ -7,7 +7,7 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   collection, doc, onSnapshot, setDoc, deleteDoc, addDoc, getDoc,
-  query, where, documentId,
+  query, where, documentId, increment,
 } from 'firebase/firestore';
 import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
 import { firebaseConfig, VAPID_KEY } from './firebase-config.js';
@@ -76,6 +76,11 @@ export const B = {
   },
 
   async set(path, data) { await setDoc(doc(db, path), data, { merge: true }); },
+  // Suma (o resta) números sin pisar lo que otro celular anotó al mismo tiempo.
+  async inc(path, obj) {
+    const conv = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? increment(v) : (v && typeof v === 'object' ? conv(v) : v)]));
+    await setDoc(doc(db, path), conv(obj), { merge: true });
+  },
   async del(path) { await deleteDoc(doc(db, path)); },
   async add(coll, data) { await addDoc(collection(db, coll), data); },
   now() { return Date.now(); },

@@ -66,6 +66,12 @@ export const B = {
     const d = read(); d[c] = d[c] || {};
     d[c][id] = merge(d[c][id], data); write(d); fire();
   },
+  async inc(path, obj) {
+    const [c, id] = path.split('/');
+    const d = read(); d[c] = d[c] || {};
+    const add = (a, b) => { const o = { ...(a || {}) }; for (const k of Object.keys(b)) o[k] = typeof b[k] === 'number' ? (+o[k] || 0) + b[k] : (b[k] && typeof b[k] === 'object' ? add(o[k], b[k]) : b[k]); return o; };
+    d[c][id] = add(d[c][id], obj); write(d); fire();
+  },
   async del(path) {
     const [c, id] = path.split('/');
     const d = read(); if (d[c]) delete d[c][id]; write(d); fire();

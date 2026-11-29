@@ -79,6 +79,21 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['date', 'owner', 'items', 'reportAt', 'reportBy', 'reportByName']);
     }
 
+    // Cuentas del día de cada puesto (ventas, familia, desayuno, gastos y dinero).
+    match /cuentas/{id} {
+      allow read: if active();
+      allow create, update: if active()
+        && request.resource.data.keys().hasOnly(['date', 'owner', 'v', 'c', 'famName', 'g', 'money', 'sentAt', 'sentBy', 'sentByName', 'at']);
+    }
+
+    // Fotos de los productos para las cuentas (pequeñas, comprimidas en el celular).
+    match /photos/{id} {
+      allow read: if active();
+      allow write: if active()
+        && request.resource.data.keys().hasOnly(['data', 'by', 'at'])
+        && request.resource.data.data is string && request.resource.data.data.size() < 400000;
+    }
+
     // Cola de avisos: los celulares solo la escriben; la lee el programador (que no pasa por estas reglas).
     match /alerts/{id} {
       allow create: if active()

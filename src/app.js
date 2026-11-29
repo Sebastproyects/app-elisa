@@ -2,6 +2,8 @@ import { B } from 'backend';
 import {
   PRODUCTS, MODES, LEVELS, OWNERS, ROLES, ROLE_OWNER, SECTIONS, PREP, PREP_OF,
 } from './catalog.js';
+import { makeCuentas, parseMoney, cleanMoney, soles, sumMap, gastosTotal } from './cuentas.js';
+import { CUENTAS } from './catalog.js';
 
 /* ============================== utilidades ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -53,6 +55,12 @@ const ICONS = {
   box: '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="m7.5 4.27 9 5.15"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   share: '<path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
+  coins: '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/>',
+  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  left: '<path d="m15 18-6-6 6-6"/>',
+  send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
 };
 const ico = (n, size = 22) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
 // Logo: un toldo de puesto en los colores de la app.
@@ -63,7 +71,7 @@ const LOGO = `<svg class="logo" viewBox="0 0 96 96" aria-hidden="true"><rect wid
   <rect x="17" y="66" width="62" height="7" rx="3.5" fill="#FBF6EC"/><path d="M36 66a12 12 0 0 1 24 0z" style="fill:var(--stripe)"/></g></svg>`;
 
 /* ================================ estado ================================ */
-const PREVIEW_OK = ['tab', 'sec', 'font', 'theme', 'palette', 'ofilter', 'catalogo', 'catalogo-back', 'preview-on', 'preview-off', 'preview-write', 'bsec', 'cal-nav', 'cal-day', 'cal-sum', 'cal-clear', 'people-open', 'call', 'sheet-close'];
+const PREVIEW_OK = ['cu-step', 'cu-day', 'cu-open', 'cu-back', 'tab', 'sec', 'font', 'theme', 'palette', 'ofilter', 'catalogo', 'catalogo-back', 'preview-on', 'preview-off', 'preview-write', 'bsec', 'cal-nav', 'cal-day', 'cal-sum', 'cal-clear', 'people-open', 'call', 'sheet-close'];
 const S = {
   user: null, me: null, loading: true,
   products: {}, status: {}, users: {}, reports: {}, counts: {}, config: {},
@@ -72,6 +80,7 @@ const S = {
   sheet: null, loaded: {},
   font: store.get('font', 1), sound: store.get('sound', true), theme: store.get('theme', 'auto'), palette: store.get('palette', 'calma'),
   buyClosed: {}, calM: '', calSel: {}, calSum: false, preview: false, previewWrite: false, errs: {}, push: 'unknown', deferredInstall: null, countOwner: 'p1', open: {}, cntOpen: {},
+  cuentas: {}, photos: {}, cuStep: 'ventas', cuEdit: false, cuDraft: {}, cuDay: '', cuPhotoKey: '',
 };
 let unsubs = [];
 let prevStatus = null;
@@ -231,6 +240,11 @@ function startWatchers() {
   unsubs.push(B.watch('config/app', (c) => { S.config = c || {}; render(); }));
   unsubs.push(B.watch('reports', (m) => { S.reports = m; render(); }, { days: 30 }));
   unsubs.push(B.watch('counts', (m) => { S.counts = m; render(); }, { days: ['admin', 'produccion'].includes(S.me.role) ? 62 : 14 }));
+  unsubs.push(B.watch('cuentas', (m) => {
+    S.cuentas = m; render();
+    if (S.sheet && S.sheet.cupick) renderCuPick();
+  }, { days: ['admin', 'produccion'].includes(S.me.role) ? 62 : 3 }));
+  unsubs.push(B.watch('photos', (m) => { S.photos = m || {}; render(); if (S.sheet && S.sheet.cupick) renderCuPick(); }));
   if (S.me.role === 'admin') unsubs.push(B.watch('users', (m) => { S.users = m; render(); }));
 }
 
@@ -341,7 +355,14 @@ async function saveStatus(p, patch) {
 /* ================================== vistas ================================== */
 const root = () => $('#app');
 
+// Mientras el dedo está apoyado no se redibuja la pantalla: así un botón no desaparece debajo del dedo
+// (por ejemplo, al tocar "Sumar otro" justo cuando se guarda el campo que se estaba escribiendo).
+let ptrDown = false; let ptrTimer = null; let renderLater = false;
+const ptrUp = () => { ptrDown = false; clearTimeout(ptrTimer); if (renderLater) { renderLater = false; setTimeout(render, 0); } };
+document.addEventListener('pointerdown', () => { ptrDown = true; clearTimeout(ptrTimer); ptrTimer = setTimeout(ptrUp, 1500); }, true);
+['pointerup', 'pointercancel'].forEach((ev) => document.addEventListener(ev, ptrUp, true));
 function render() {
+  if (ptrDown) { renderLater = true; return; }
   const app = root(); if (!app) return;
   const ae = document.activeElement; const focusId = ae && ae.id; const sel = ae && ae.selectionStart;
   if (S.loading) { app.innerHTML = splash('Cargando…'); return; }
@@ -411,6 +432,7 @@ function tabsFor() {
   return [
     { id: 'reporte', label: 'Reporte', icon: ico('clipboard') },
     { id: 'conteo', label: 'Llegadas', icon: ico('truck') },
+    { id: 'cuentas', label: 'Cuentas', icon: ico('coins') },
     { id: 'avisos', label: 'Avisos', icon: ico('bell'), badge: overdueItems().length },
     { id: 'ajustes', label: 'Más', icon: ico('sliders') },
   ];
@@ -452,7 +474,8 @@ function currentView() {
     case 'hoy': return hoyView();
     case 'comprar': return comprarView();
     case 'preparar': return prepararView();
-    case 'avisos': return avisosView();
+    case 'cuentas': return cuentasView();
+    case 'avisos': return S.sub === 'cuentas' ? cuentasAdminView() : avisosView();
     case 'ajustes':
       if (S.sub === 'catalogo' && isAdmin()) return catalogoView();
       if (S.sub === 'personas' && isAdmin()) return personasView();
@@ -604,6 +627,7 @@ function renderLeftSheet() {
 function renderSheet() {
   const sh = $('#sheet'); const z = S.sheet; if (!z) return;
   if (z.left) { renderLeftSheet(); return; }
+  if (z.cupick) { renderCuPick(); return; }
   if (z.nosend) { renderNoSendSheet(); return; }
   const p = z.p;
   const chips = p.modes.length > 1
@@ -809,7 +833,7 @@ function avisosView() {
   if (!S.loaded.status) return '<p class="muted pad">Cargando…</p>';
   if (role() === 'produccion') {
     const todo = todayItems(); const sentP = sentToday();
-    return `<div class="lead"><span><strong>Avisos de Puesto 1</strong><small>Sobrante de aguas y desayuno, y lo que piden</small></span></div>${llegadasHtml('prod')}
+    return `${cuentasLink()}<div class="lead"><span><strong>Avisos de Puesto 1</strong><small>Sobrante de aguas y desayuno, y lo que piden</small></span></div>${llegadasHtml('prod')}
     <h2 class="sec">Lo que pide Puesto 1</h2>
     ${todo.map((p) => {
       const st = getSt(p.id);
@@ -821,7 +845,7 @@ function avisosView() {
   const od = overdueItems(); const sent = sentToday();
   const dl = String(S.config.sendDeadline || '07:00');
   const ns = isAdmin() ? prodList().filter((p) => needsSend(p) && !p.supply && notSentOf(getSt(p.id))) : [];
-  return `${isAdmin() ? llegadasAviso() : ''}
+  return `${isAdmin() ? cuentasLink() + llegadasAviso() : ''}
     ${ns.length ? `<h2 class="sec">Producción dice que no envió</h2>${ns.map((p) => `<div class="card slim s-low"><div class="ct"><div class="nm">${esc(p.name)}</div>${tagOf(p)}</div>${notSentLine(getSt(p.id))}</div>`).join('')}` : ''}
     <div class="lead"><b>${od.length}</b> ${od.length === 1 ? 'cosa sin enviar' : 'cosas sin enviar'}</div>
     <div class="hint pad-s">Lo que se pidió ayer y Producción no envió a las ${esc(dl)}.</div>
@@ -1326,6 +1350,96 @@ function applyFont() {
   document.documentElement.style.setProperty('--fs', ['16px', '19px', '22px'][S.font] || '19px');
 }
 
+
+/* ---------- Cuentas del día (el cuaderno del puesto) ---------- */
+const CU = makeCuentas({ esc, ico, S, hhmm });
+const cuOwner = () => myOwner() || 'p1';
+const cuPath = (owner = cuOwner(), date = dayKey()) => `cuentas/${date}_${owner}`;
+const cuDoc = (owner = cuOwner(), date = dayKey()) => S.cuentas[`${date}_${owner}`] || {};
+function cuHelpers(owner, date) {
+  const all = prodList().filter((p) => p.owner === owner);
+  return {
+    countsDoc, stepperCnt, fmtQty, shortName, OWNERS, date,
+    emp: all.filter((p) => p.count && p.section === 'Empanadas'),
+    waters: all.filter((p) => p.leftOnly && p.modes.includes('bot')),
+  };
+}
+function cuentasView() {
+  if (!S.loaded.products) return '<p class="muted pad">Cargando…</p>';
+  const owner = cuOwner(); const date = dayKey();
+  return `<div class="cu">${CU.view(owner, date, cuDoc(owner, date), cuHelpers(owner, date))}<input type="file" id="cuFile" accept="image/*" capture="environment" data-field="cufile" hidden></div>`;
+}
+function cuOwners() { return ['p1', 'p2'].filter((o) => o === 'p1' || Object.values(S.products).some((p) => p.owner === o)); }
+function cuentasLink() {
+  return cuOwners().map((o) => {
+    const d = cuDoc(o, dayKey());
+    const m = d.money || {}; const ef = parseMoney(m.efectivo); const yp = parseMoney(m.yape);
+    const line = Object.keys(d).length
+      ? [ef !== null && 'Efectivo ' + soles(ef), yp !== null && 'Yape ' + soles(yp), sumMap(d.v) && sumMap(d.v) + ' ventas anotadas'].filter(Boolean).join(' · ') || 'Empezaron a anotar'
+      : 'Todavía no anotan nada hoy';
+    return `<button class="lead cu-link" data-act="cu-open" data-o="${o}"><b>${ico('coins', 26)}</b><span><strong>Cuentas de ${esc(OWNERS[o])}</strong><small>${esc(line)}</small></span>
+      ${d.sentAt ? `<span class="pill ok">Enviado ${hhmm(d.sentAt)}</span>` : ''}${ico('right', 20)}</button>`;
+  }).join('');
+}
+function cuentasAdminView() {
+  const owner = S.cuOwnerView || 'p1';
+  const days = [...new Set([dayKey(), ...Object.keys(S.cuentas).filter((k) => k.endsWith('_' + owner)).map((k) => k.split('_')[0])])].sort().reverse();
+  const date = S.cuDay && days.includes(S.cuDay) ? S.cuDay : days[0];
+  return `<div class="cu"><button class="linkbtn back" data-act="cu-back">${ico('left', 18)} Volver a Avisos</button>
+    ${CU.summary(owner, date, cuDoc(owner, date), { ...cuHelpers(owner, date), days })}</div>`;
+}
+function renderCuPick() {
+  const sh = $('#sheet'); const z = S.sheet; if (!z || !z.cupick) return;
+  const w = CUENTAS.people.find((x) => x.id === z.w);
+  const d = cuDoc();
+  const title = z.w === 'desayuno' ? 'Desayuno de las trabajadoras' : `Lo que comió ${z.w === 'familiar' ? (d.famName || 'el familiar') : (w ? w.name : '')}`;
+  const grid = CU.pickGrid(z.w, d);
+  const old = sh.querySelector('.cu-pwrap');
+  if (old && sh.classList.contains('open')) { const sc = old.scrollTop; old.innerHTML = grid; old.scrollTop = sc; return; }
+  sh.innerHTML = `<div class="scrim" data-act="sheet-close"></div>
+    <div class="panel cu-panel"><div class="grab"></div><h3>${esc(title)}</h3>
+      <div class="hint">Toca cada cosa una vez por cada unidad. Para quitar, usa el − en la lista.</div>
+      <div class="cu-pwrap">${grid}</div>
+      <div class="row"><button class="btn primary" data-act="sheet-close">Listo</button></div></div>`;
+  sh.classList.remove('closing'); sh.classList.add('open'); sheetIn(sh, z);
+}
+async function cuInc(obj) {
+  const owner = cuOwner(); const date = dayKey();
+  try { await B.inc(cuPath(owner, date), { date, owner, ...obj }); } catch (e) { toast('No se pudo guardar. Se reintenta al volver el internet.'); }
+}
+async function cuSet(obj) {
+  const owner = cuOwner(); const date = dayKey();
+  try { await B.set(cuPath(owner, date), { date, owner, at: B.now(), ...obj }); } catch (e) { toast('No se pudo guardar. Se reintenta al volver el internet.'); }
+}
+// Borra el borrador de un campo solo si nadie siguió escribiendo en él mientras se guardaba.
+function cuDone(id, raw) { if (S.cuDraft[id] === undefined || S.cuDraft[id] === raw) { delete S.cuDraft[id]; render(); } }
+async function savePhoto(file, key) {
+  try {
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+    const max = 520; const sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    let data = c.toDataURL('image/jpeg', 0.72);
+    if (data.length > 380000) data = c.toDataURL('image/jpeg', 0.5);
+    S.photos[key] = { data }; render();
+    await B.set('photos/' + key, { data, by: S.user.uid, at: B.now() });
+    toast('Foto guardada');
+  } catch (e) { console.warn(e); toast('No se pudo guardar la foto. Prueba otra vez.'); }
+}
+function cuSendText(owner, d) {
+  const m = d.money || {};
+  const money = CUENTAS.money.map((x) => { const n = parseMoney(m[x.id]); return n === null ? '' : `${x.name} ${soles(n)}`; }).filter(Boolean);
+  const g = gastosTotal(d); if (g) money.push('Gastos ' + soles(g));
+  const doc = countsDoc(owner, dayKey());
+  const emp = prodList().filter((p) => p.owner === owner && p.count && p.section === 'Empanadas')
+    .reduce((a, p) => a + (+(((doc.items || {})[p.id] || {}).left) || 0), 0);
+  const bits = [money.join(' · ')];
+  const v = sumMap(d.v); if (v) bits.push(`${v} ventas anotadas`);
+  if (emp) bits.push(`Sobraron ${emp} ${emp === 1 ? 'empanada' : 'empanadas'}`);
+  return bits.filter(Boolean).join(' · ').slice(0, 300) || 'Sin montos anotados';
+}
+
 /* ================================== eventos ================================== */
 document.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-act]'); if (!t) return;
@@ -1358,6 +1472,49 @@ document.addEventListener('click', async (e) => {
     }
     case 'open': openSheet(t.dataset.id); break;
     case 'sheet-close': closeSheet(); break;
+    case 'cu-step': S.cuStep = t.dataset.s; window.scrollTo(0, 0); render(); break;
+    case 'cu-v': {
+      const k = t.dataset.k; const dl = +t.dataset.d; const cur = +((cuDoc().v || {})[k]) || 0;
+      if (dl < 0 && cur <= 0) break;
+      if (dl > 0) { S.popKey = 'cu:' + k; if (navigator.vibrate) try { navigator.vibrate(12); } catch (er) { /* */ } }
+      S.cuentas[`${dayKey()}_${cuOwner()}`] = { ...cuDoc(), v: { ...(cuDoc().v || {}), [k]: cur + dl } }; render();
+      await cuInc({ v: { [k]: dl } }); break;
+    }
+    case 'cu-c': {
+      const { w, k } = t.dataset; const dl = +t.dataset.d; const d = cuDoc(); const cur = +(((d.c || {})[w] || {})[k]) || 0;
+      if (dl < 0 && cur <= 0) break;
+      S.cuentas[`${dayKey()}_${cuOwner()}`] = { ...d, c: { ...(d.c || {}), [w]: { ...((d.c || {})[w] || {}), [k]: cur + dl } } };
+      render(); if (S.sheet && S.sheet.cupick) renderCuPick();
+      await cuInc({ c: { [w]: { [k]: dl } } }); break;
+    }
+    case 'cu-pick': S.sheet = { cupick: true, w: t.dataset.w, fresh: true }; renderCuPick(); break;
+    case 'cu-edit': S.cuEdit = !S.cuEdit; render(); break;
+    case 'cu-photo': S.cuPhotoKey = t.dataset.k; { const f = $('#cuFile'); if (f) { f.value = ''; f.click(); } } break;
+    case 'cu-gadd': {
+      const gid = 'g' + Date.now().toString(36);
+      await cuSet({ g: { [gid]: { t: t.dataset.t || '', m: '', at: B.now() } } });
+      setTimeout(() => { const el = document.getElementById((t.dataset.t ? 'cuGm_' : 'cuGt_') + gid); if (el) el.focus(); }, 60);
+      break;
+    }
+    case 'cu-gdel': await cuSet({ g: { [t.dataset.g]: { del: true } } }); break;
+    case 'cu-mplus': {
+      const id = 'cuM_' + t.dataset.k; const el = document.getElementById(id); if (!el) break;
+      const v = cleanMoney(el.value); if (!v || v.endsWith('+')) { el.focus(); break; }
+      el.value = v + '+'; S.cuDraft[id] = el.value; el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (er) { /* */ }
+      break;
+    }
+    case 'cu-send': {
+      const owner = cuOwner(); const d = cuDoc(owner); const now = B.now();
+      await cuSet({ sentAt: now, sentBy: S.user.uid, sentByName: S.me.name || '' });
+      B.add('alerts', {
+        productId: 'cuentas', owner, camino: '-', state: 'info', qty: '', note: '', by: S.user.uid, byName: S.me.name || '',
+        createdAt: now, sent: false, kind: 'cuentas', to: ['admin'], title: `Cuentas de ${OWNERS[owner]} (${(S.me.name || '').split(' ')[0]})`, body: cuSendText(owner, cuDoc(owner)),
+      }).catch((er) => console.warn('alerta', er));
+      toast(d.sentAt ? 'Cuentas enviadas otra vez.' : 'Listo. Las cuentas le llegaron a la señora Elisa.'); break;
+    }
+    case 'cu-open': S.sub = 'cuentas'; S.cuOwnerView = t.dataset.o || 'p1'; S.cuDay = ''; window.scrollTo(0, 0); render(); break;
+    case 'cu-back': S.sub = null; window.scrollTo(0, 0); render(); break;
+    case 'cu-day': if (t.dataset.d) { S.cuDay = t.dataset.d; render(); } break;
     case 'nosend-open': {
       const p = S.products[t.dataset.id]; if (!p) break;
       S.sheet = { nosend: true, id: t.dataset.id, p: { ...p, id: t.dataset.id }, note: '', fresh: true }; renderSheet(); break;
@@ -1507,6 +1664,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('input', (e) => {
   const t = e.target; const f = t.dataset && t.dataset.field; if (!f) return;
   if (f === 'q') { S.q = t.value; render(); }
+  else if (['cum', 'cugt', 'cugm', 'cufam'].includes(f)) S.cuDraft[t.id] = t.value;
   else if (f === 'note' && S.sheet) S.sheet.note = t.value;
   else if (f === 'qrange' && S.sheet) {
     const v = +t.value; S.sheet.qty = v;
@@ -1525,6 +1683,11 @@ document.addEventListener('change', async (e) => {
   const t = e.target; const f = t.dataset && t.dataset.field; if (!f) return;
   if (S.preview && !S.previewWrite && !['only', 'sound'].includes(f)) { toast('Vista de prueba: aquí solo se mira, no se guarda nada.'); render(); return; }
   if (f === 'only') { S.only = t.checked; render(); }
+  else if (f === 'cum') { const raw = t.value; await cuSet({ money: { [t.dataset.k]: cleanMoney(raw).replace(/\+$/, '') } }); cuDone(t.id, raw); }
+  else if (f === 'cugt') { const raw = t.value; await cuSet({ g: { [t.dataset.g]: { t: raw.trim().slice(0, 60) } } }); cuDone(t.id, raw); }
+  else if (f === 'cugm') { const raw = t.value; await cuSet({ g: { [t.dataset.g]: { m: cleanMoney(raw).replace(/\+$/, '') } } }); cuDone(t.id, raw); }
+  else if (f === 'cufam') { const raw = t.value; await cuSet({ famName: raw.trim().slice(0, 40) }); cuDone(t.id, raw); }
+  else if (f === 'cufile') { const file = t.files && t.files[0]; if (file && S.cuPhotoKey) savePhoto(file, S.cuPhotoKey); }
   else if (f === 'sound') { S.sound = t.checked; store.set('sound', S.sound); }
   else if (f === 'qin' && S.sheet) {
     const v = t.value.trim().replace(',', '.'); const n = v === '' ? null : Math.max(0, parseFloat(v));

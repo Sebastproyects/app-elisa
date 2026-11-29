@@ -234,3 +234,37 @@ export const PREP_OF = {
   agua_mara: 'agua_mara', agua_manz: 'agua_manz', agua_herv: 'agua_herv',
   gel_fresa: 'gel_fresa', gel_pina: 'gel_pina',
 };
+
+// ---------- Cuentas del día (lo que antes anotaban en el cuaderno) ----------
+// sizes: se cuenta por separado grande (G) y pequeño (P).
+export const CUENTAS = {
+  ventas: [
+    { sec: 'Sándwiches', items: [
+      { id: 's_lechon', name: 'Lechón' }, { id: 's_pollo', name: 'Pollo' }, { id: 's_cabeza', name: 'Cabeza' },
+    ] },
+    { sec: 'Quinua y aguas', items: [
+      { id: 'quinua', name: 'Quinua', sizes: true }, { id: 'pina', name: 'Agua de piña', sizes: true },
+      { id: 'mara', name: 'Agua de maracuyá', sizes: true },
+    ] },
+    { sec: 'Jugos', items: [
+      { id: 'j_surtido', name: 'Surtido' }, { id: 'j_papaya', name: 'Papaya' }, { id: 'j_platano', name: 'Plátano con leche' },
+      { id: 'j_fresa', name: 'Fresa con leche' }, { id: 'j_pina', name: 'Piña' }, { id: 'j_mango', name: 'Mango' },
+      { id: 'j_guayaba', name: 'Guayaba' }, { id: 'j_melon', name: 'Melón' },
+    ] },
+    { sec: 'Gelatinas', items: [{ id: 'gelatina', name: 'Gelatina' }] },
+  ],
+  // Lo que se puede anotar como consumo (familia o desayuno), además de lo de arriba.
+  extra: [
+    { id: 'empanada', name: 'Empanada' }, { id: 'arabe', name: 'Árabe' }, { id: 'saltena', name: 'Salteña' },
+    { id: 'papa_rell', name: 'Papa rellena' },
+  ],
+  people: [{ id: 'sebastian', name: 'Sebastián' }, { id: 'hugo', name: 'Hugo' }, { id: 'familiar', name: 'Familiar' }],
+  money: [
+    { id: 'redondilla', name: 'Redondilla', hint: 'Lo que se da todos los días' },
+    { id: 'empanadas', name: 'Empanadas', hint: 'Lo que se paga o se deja para las empanadas' },
+    { id: 'efectivo', name: 'Efectivo', hint: 'Lo que se manda de la ganancia del día' },
+    { id: 'sencillo', name: 'Sencillo', hint: 'Lo que se queda como caja' },
+    { id: 'yape', name: 'Yape', hint: 'Suma de los yapes del día' },
+  ],
+  gastos: ['Pan', 'Plátano', 'Cebolla', 'Hielo'],
+};
