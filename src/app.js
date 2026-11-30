@@ -2,7 +2,7 @@ import { B } from 'backend';
 import {
   PRODUCTS, MODES, LEVELS, OWNERS, ROLES, ROLE_OWNER, SECTIONS, PREP, PREP_OF,
 } from './catalog.js';
-import { makeCuentas, parseMoney, cleanMoney, soles, sumMap, gastosTotal } from './cuentas.js';
+import { makeCuentas, makeAnalisis, parseMoney, cleanMoney, soles, sumMap, gastosTotal } from './cuentas.js';
 import { CUENTAS } from './catalog.js';
 
 /* ============================== utilidades ============================== */
@@ -71,7 +71,7 @@ const LOGO = `<svg class="logo" viewBox="0 0 96 96" aria-hidden="true"><rect wid
   <rect x="17" y="66" width="62" height="7" rx="3.5" fill="#FBF6EC"/><path d="M36 66a12 12 0 0 1 24 0z" style="fill:var(--stripe)"/></g></svg>`;
 
 /* ================================ estado ================================ */
-const PREVIEW_OK = ['cu-step', 'cu-day', 'cu-open', 'cu-back', 'tab', 'sec', 'font', 'theme', 'palette', 'ofilter', 'catalogo', 'catalogo-back', 'preview-on', 'preview-off', 'preview-write', 'bsec', 'cal-nav', 'cal-day', 'cal-sum', 'cal-clear', 'people-open', 'call', 'sheet-close'];
+const PREVIEW_OK = ['ana-day', 'ana-nav', 'ana-q', 'ana-bar', 'cu-mode', 'cu-step', 'cu-day', 'cu-open', 'cu-back', 'tab', 'sec', 'font', 'theme', 'palette', 'ofilter', 'catalogo', 'catalogo-back', 'preview-on', 'preview-off', 'preview-write', 'bsec', 'cal-nav', 'cal-day', 'cal-sum', 'cal-clear', 'people-open', 'call', 'sheet-close'];
 const S = {
   user: null, me: null, loading: true,
   products: {}, status: {}, users: {}, reports: {}, counts: {}, config: {},
@@ -80,7 +80,7 @@ const S = {
   sheet: null, loaded: {},
   font: store.get('font', 1), sound: store.get('sound', true), theme: store.get('theme', 'auto'), palette: store.get('palette', 'calma'),
   buyClosed: {}, calM: '', calSel: {}, calSum: false, preview: false, previewWrite: false, errs: {}, push: 'unknown', deferredInstall: null, countOwner: 'p1', open: {}, cntOpen: {},
-  cuentas: {}, photos: {}, cuStep: 'ventas', cuEdit: false, cuDraft: {}, cuDay: '', cuPhotoKey: '',
+  cuentas: {}, photos: {}, cuStep: 'ventas', cuEdit: false, cuDraft: {}, cuDay: '', cuPhotoKey: '', cuMode: 'dia', anaSel: null, anaM: '', anaTip: '',
 };
 let unsubs = [];
 let prevStatus = null;
@@ -243,7 +243,7 @@ function startWatchers() {
   unsubs.push(B.watch('cuentas', (m) => {
     S.cuentas = m; render();
     if (S.sheet && S.sheet.cupick) renderCuPick();
-  }, { days: ['admin', 'produccion'].includes(S.me.role) ? 62 : 3 }));
+  }, { days: ['admin', 'produccion'].includes(S.me.role) ? 120 : 3 }));
   unsubs.push(B.watch('photos', (m) => { S.photos = m || {}; render(); if (S.sheet && S.sheet.cupick) renderCuPick(); }));
   if (S.me.role === 'admin') unsubs.push(B.watch('users', (m) => { S.users = m; render(); }));
 }
@@ -417,7 +417,8 @@ function tabsFor() {
       { id: 'comprar', label: 'Comprar', icon: ico('cart'), badge: buy },
       { id: 'preparar', label: 'Preparar', icon: ico('chef'), badge: prepItems().length },
       { id: 'conteo', label: 'Llegadas', icon: ico('truck') },
-      { id: 'avisos', label: 'Avisos', icon: ico('bell'), badge: overdueItems().length + lowBread() },
+      { id: 'cuentas', label: 'Cuentas', icon: ico('coins') },
+      { id: 'avisos', label: 'Avisos', icon: ico('bell'), badge: overdueItems().length + lowBread(), hidden: true }, // se abre desde arriba
       { id: 'ajustes', label: 'Más', icon: ico('sliders'), badge: pend },
     ];
   }
@@ -450,7 +451,8 @@ function headerView() {
     ? `<button class="call ${S.tab === 'avisos' ? 'on' : ''}" data-act="tab" data-tab="avisos">${ico('bell', 18)} <span>Avisos</span>${nAv ? `<b class="badge">${nAv}</b>` : ''}</button>`
     : !isAdmin()
     ? `<button class="call" data-act="call">${ico('phone', 18)} <span>Llamar a Elisa</span></button>`
-    : (isAdmin() ? `<button class="call add" data-act="people-open" aria-label="Personas y solicitudes">${ico('userplus', 22)}${pend ? `<b class="badge">${pend}</b>` : ''}</button>` : '');
+    : (isAdmin() ? `<div class="hbtns"><button class="call ${S.tab === 'avisos' ? 'on' : ''}" data-act="tab" data-tab="avisos">${ico('bell', 18)} <span>Avisos</span>${overdueItems().length + lowBread() ? `<b class="badge">${overdueItems().length + lowBread()}</b>` : ''}</button>
+      <button class="call add" data-act="people-open" aria-label="Personas y solicitudes">${ico('userplus', 22)}${pend ? `<b class="badge">${pend}</b>` : ''}</button></div>` : '');
   return `<header><div class="hc"><div class="hl">${LOGO.replace('class="logo"','class="hlogo"')}</div><div class="ht"><div class="hn">${titles[role()]}</div>
     <div class="hs">${esc((S.me.name || '').split(' ')[0])}</div></div>${call}</div></header>`;
 }
@@ -479,7 +481,7 @@ function currentView() {
     case 'hoy': return hoyView();
     case 'comprar': return comprarView();
     case 'preparar': return prepararView();
-    case 'cuentas': return cuentasView();
+    case 'cuentas': return isAdmin() ? cuentasAdminTab() : cuentasView();
     case 'dinero': return dineroView();
     case 'avisos': return S.sub === 'cuentas' ? cuentasAdminView() : avisosView();
     case 'ajustes':
@@ -851,7 +853,7 @@ function avisosView() {
   const od = overdueItems(); const sent = sentToday();
   const dl = String(S.config.sendDeadline || '07:00');
   const ns = isAdmin() ? prodList().filter((p) => needsSend(p) && !p.supply && notSentOf(getSt(p.id))) : [];
-  return `${isAdmin() ? cuentasLink() + llegadasAviso() : ''}
+  return `${isAdmin() ? llegadasAviso() : ''}
     ${ns.length ? `<h2 class="sec">Producción dice que no envió</h2>${ns.map((p) => `<div class="card slim s-low"><div class="ct"><div class="nm">${esc(p.name)}</div>${tagOf(p)}</div>${notSentLine(getSt(p.id))}</div>`).join('')}` : ''}
     <div class="lead"><b>${od.length}</b> ${od.length === 1 ? 'cosa sin enviar' : 'cosas sin enviar'}</div>
     <div class="hint pad-s">Lo que se pidió ayer y Producción no envió a las ${esc(dl)}.</div>
@@ -1392,6 +1394,34 @@ function cuentasLink() {
       ${d.sentAt ? `<span class="pill ok">Enviado ${hhmm(d.sentAt)}</span>` : ''}${ico('right', 20)}</button>`;
   }).join('');
 }
+const AN = makeAnalisis({ esc, S });
+function cuentasAdminTab() {
+  const owner = S.cuOwnerView || 'p1'; const today = dayKey();
+  const seg = `<div class="seg cu-seg"><button class="${S.cuMode === 'dia' ? 'on' : ''}" data-act="cu-mode" data-m="dia">Cuentas del día</button>
+    <button class="${S.cuMode === 'ana' ? 'on' : ''}" data-act="cu-mode" data-m="ana">Ver varios días y gráficas</button></div>`;
+  if (S.cuMode !== 'ana') {
+    const days = [...new Set([today, ...Object.keys(S.cuentas).filter((k) => k.endsWith('_' + owner)).map((k) => k.split('_')[0])])].sort().reverse();
+    const date = S.cuDay && days.includes(S.cuDay) ? S.cuDay : days[0];
+    return `<div class="cu">${seg}${CU.summary(owner, date, cuDoc(owner, date), { ...cuHelpers(owner, date), days })}</div>`;
+  }
+  if (!S.anaSel) anaQuick('7');
+  const emp = prodList().filter((p) => p.owner === owner && p.count && p.section === 'Empanadas');
+  const dataDays = new Set(Object.keys(S.cuentas).filter((k) => k.endsWith('_' + owner)).map((k) => k.split('_')[0]));
+  return `<div class="cu">${seg}${AN.view(owner, {
+    today, dataDays,
+    docOf: (date) => cuDoc(owner, date),
+    sobroOf: (date) => emp.reduce((a, p) => a + (+(((countsDoc(owner, date).items || {})[p.id] || {}).left) || 0), 0),
+  })}</div>`;
+}
+function anaQuick(q) {
+  const today = dayKey(); const sel = {};
+  const add = (n) => { for (let i = 0; i < n; i++) sel[dayKey(Date.now() - i * 86400000)] = true; };
+  if (q === '7') add(7);
+  else if (q === '30') add(30);
+  else if (q === 'week') { const wd = (new Date(today + 'T12:00:00').getDay() + 6) % 7; add(wd + 1); }
+  else if (q === 'month') add(+today.slice(8));
+  S.anaSel = sel; S.anaM = today.slice(0, 7); S.anaTip = '';
+}
 function cuentasAdminView() {
   const owner = S.cuOwnerView || 'p1';
   const days = [...new Set([dayKey(), ...Object.keys(S.cuentas).filter((k) => k.endsWith('_' + owner)).map((k) => k.split('_')[0])])].sort().reverse();
@@ -1527,6 +1557,11 @@ document.addEventListener('click', async (e) => {
     case 'cu-open': S.sub = 'cuentas'; S.cuOwnerView = t.dataset.o || 'p1'; S.cuDay = ''; window.scrollTo(0, 0); render(); break;
     case 'cu-back': S.sub = null; window.scrollTo(0, 0); render(); break;
     case 'cu-day': if (t.dataset.d) { S.cuDay = t.dataset.d; render(); } break;
+    case 'cu-mode': S.cuMode = t.dataset.m; render(); break;
+    case 'ana-day': { const dd = t.dataset.date; S.anaSel = { ...(S.anaSel || {}) }; S.anaSel[dd] = !S.anaSel[dd]; S.anaTip = ''; render(); break; }
+    case 'ana-nav': { const [y, m] = (S.anaM || dayKey().slice(0, 7)).split('-').map(Number); S.anaM = new Date(Date.UTC(y, m - 1 + +t.dataset.d, 1)).toISOString().slice(0, 7); render(); break; }
+    case 'ana-q': anaQuick(t.dataset.q); render(); break;
+    case 'ana-bar': S.anaTip = S.anaTip === t.dataset.k ? '' : t.dataset.k; render(); break;
     case 'nosend-open': {
       const p = S.products[t.dataset.id]; if (!p) break;
       S.sheet = { nosend: true, id: t.dataset.id, p: { ...p, id: t.dataset.id }, note: '', fresh: true }; renderSheet(); break;

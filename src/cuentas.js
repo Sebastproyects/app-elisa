@@ -234,3 +234,147 @@ export function makeCuentas(h) {
 
   return { view, dineroView, summary, pickGrid, photo };
 }
+
+/* ---------- Análisis de varios días (para la señora Elisa) ---------- */
+const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const DIAS_L = ['domingos', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados'];
+const dow = (date) => new Date(date + 'T12:00:00').getDay();
+const corta = (date) => `${DIAS[dow(date)]} ${+date.slice(8)}`;
+const larga = (date) => new Date(date + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' });
+const solesC = (n) => 'S/ ' + Math.round(n).toLocaleString('es-PE');
+
+// Números de un día: lo que entró (efectivo + yape), gastos, ventas por producto, sobrantes.
+export function dayStats(d, sobroEmp) {
+  const m = d.money || {};
+  const ef = parseMoney(m.efectivo); const yp = parseMoney(m.yape);
+  const v = d.v || {};
+  const units = sumMap(v);
+  const hasMoney = ef !== null || yp !== null;
+  return {
+    has: hasMoney || units > 0, hasMoney, ef: ef || 0, yp: yp || 0, dinero: (ef || 0) + (yp || 0),
+    gastos: gastosTotal(d), units, v, sobroEmp: sobroEmp || 0,
+    familia: Object.entries(d.c || {}).filter(([w]) => w !== 'desayuno').reduce((a, [, x]) => a + sumMap(x), 0),
+  };
+}
+
+export function makeAnalisis(h) {
+  const { esc, S } = h;
+
+  function calendar(dataDays, sel, month, today) {
+    const [y, mo] = month.split('-').map(Number);
+    const first = new Date(Date.UTC(y, mo - 1, 1)); const days = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    const lead = (first.getUTCDay() + 6) % 7; // semana empieza en lunes
+    const cells = [];
+    for (let i = 0; i < lead; i++) cells.push('<span></span>');
+    for (let dd = 1; dd <= days; dd++) {
+      const date = `${month}-${String(dd).padStart(2, '0')}`;
+      cells.push(`<button class="cd ${sel.has(date) ? 'sel' : ''} ${date === today ? 'today' : ''} ${date > today ? 'fut' : ''} ${dataDays.has(date) ? 'has' : ''}" data-act="ana-day" data-date="${date}" ${date > today ? 'disabled' : ''}>${dd}</button>`);
+    }
+    const title = new Date(Date.UTC(y, mo - 1, 15)).toLocaleDateString('es-PE', { month: 'long', timeZone: 'UTC' }).replace(/^./, (c) => c.toUpperCase()) + ' ' + y;
+    return `<div class="cal"><div class="calh"><button class="calnav" data-act="ana-nav" data-d="-1" aria-label="Mes anterior">‹</button><b>${esc(title)}</b>
+      <button class="calnav" data-act="ana-nav" data-d="1" aria-label="Mes siguiente">›</button></div>
+      <div class="calw">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((x) => `<span>${x}</span>`).join('')}</div>
+      <div class="calg">${cells.join('')}</div>
+      <div class="calk"><span><i class="dot"></i> día con cuentas</span><span><i class="dot sel"></i> elegido</span></div>
+      <div class="ana-q">${[['7', 'Últimos 7 días'], ['week', 'Esta semana'], ['month', 'Este mes'], ['30', 'Últimos 30 días'], ['clear', 'Borrar']].map(([q, l]) =>
+      `<button class="mode alt" data-act="ana-q" data-q="${q}">${l}</button>`).join('')}</div></div>`;
+  }
+
+  // Barras verticales simples (una sola serie). Tocar una barra muestra su valor arriba.
+  function bars(id, items, fmt, avg) {
+    if (!items.length) return '';
+    const W = 340; const H = 170; const pl = 4; const pt = 18; const pb = 26;
+    const max = Math.max(...items.map((x) => x.value), avg || 0, 1);
+    const n = items.length; const slot = (W - pl * 2) / n; const bw = Math.max(4, Math.min(34, slot - 4));
+    const yv = (v) => pt + (H - pt - pb) * (1 - v / max);
+    const tip = S.anaTip && S.anaTip.startsWith(id + ':') ? +S.anaTip.split(':')[1] : (n <= 12 ? -1 : -2);
+    const best = items.reduce((a, x, i) => (x.value > items[a].value ? i : a), 0);
+    const every = Math.ceil(n / 10);
+    const g = items.map((x, i) => {
+      const cx = pl + slot * i + slot / 2; const y = yv(x.value); const hgt = Math.max(0, H - pb - y);
+      const r = Math.min(4, bw / 2, hgt);
+      const path = hgt > 0 ? `M${cx - bw / 2},${H - pb}V${y + r}Q${cx - bw / 2},${y} ${cx - bw / 2 + r},${y}H${cx + bw / 2 - r}Q${cx + bw / 2},${y} ${cx + bw / 2},${y + r}V${H - pb}Z` : '';
+      const showVal = tip === i || (tip === -1 && x.value > 0) || (tip === -2 && i === best);
+      return `<g data-act="ana-bar" data-k="${id}:${i}" class="${tip === i ? 'on' : ''}"><rect x="${cx - slot / 2}" y="0" width="${slot}" height="${H}" fill="transparent"/>
+        ${path ? `<path d="${path}" class="bar ${x.value === items[best].value && x.value > 0 ? 'top' : ''}"/>` : ''}
+        ${showVal ? `<text x="${cx}" y="${y - 5}" text-anchor="middle" class="val">${esc(fmt(x.value, true))}</text>` : ''}
+        ${i % every === 0 || tip === i ? `<text x="${cx}" y="${H - 8}" text-anchor="middle" class="lab">${esc(x.label)}</text>` : ''}</g>`;
+    }).join('');
+    const avgLine = avg ? `<line x1="${pl}" x2="${W - pl}" y1="${yv(avg)}" y2="${yv(avg)}" class="avg"/>` : '';
+    const sel = tip >= 0 ? items[tip] : null;
+    return `<div class="ana-tipline">${sel ? `<b>${esc(sel.full || sel.label)}:</b> ${esc(fmt(sel.value))}` : '<span class="muted">Toca una barra para ver el detalle</span>'}</div>
+      <svg class="ana-svg" viewBox="0 0 ${W} ${H}" role="img"><line x1="${pl}" x2="${W - pl}" y1="${H - pb}" y2="${H - pb}" class="base"/>${avgLine}${g}</svg>
+      ${avg ? `<div class="ana-leg"><i class="avgk"></i> Línea punteada: promedio (${esc(fmt(avg))})</div>` : ''}`;
+  }
+
+  // Barras horizontales para el ranking de productos (con su número al final).
+  function hbars(items, unit) {
+    const max = Math.max(...items.map((x) => x.value), 1);
+    return `<div class="ana-h">${items.map((x, i) => `<div class="ana-hr"><span class="ana-hn">${esc(x.label)}</span>
+      <div class="ana-ht"><i style="width:${(x.value / max) * 100}%" class="${i === 0 ? 'top' : ''}"></i></div><b>${x.value}${unit ? ' ' + unit : ''}</b></div>`).join('')}</div>`;
+  }
+
+  function view(owner, ctx) {
+    const { today, docOf, sobroOf, dataDays } = ctx;
+    if (!S.anaM) S.anaM = today.slice(0, 7);
+    const sel = new Set(Object.keys(S.anaSel || {}).filter((k) => S.anaSel[k]));
+    const days = [...sel].sort();
+    const stats = days.map((date) => ({ date, ...dayStats(docOf(date), sobroOf(date)) }));
+    const withData = stats.filter((x) => x.has);
+    const money = stats.filter((x) => x.hasMoney);
+    const cal = calendar(dataDays, sel, S.anaM, today);
+    if (!days.length) return `${cal}<p class="muted pad">Elige en el calendario los días que quieres ver. Los días con un punto tienen cuentas anotadas.</p>`;
+    if (!withData.length) return `${cal}<p class="muted pad">En los días elegidos no se anotaron cuentas.</p>`;
+
+    const total = money.reduce((a, x) => a + x.dinero, 0);
+    const prom = money.length ? total / money.length : 0;
+    const best = money.reduce((a, x) => (!a || x.dinero > a.dinero ? x : a), null);
+    const gastos = stats.reduce((a, x) => a + x.gastos, 0);
+    const units = stats.reduce((a, x) => a + x.units, 0);
+    const ef = money.reduce((a, x) => a + x.ef, 0); const yp = money.reduce((a, x) => a + x.yp, 0);
+    const sob = stats.reduce((a, x) => a + x.sobroEmp, 0);
+    const fam = stats.reduce((a, x) => a + x.familia, 0);
+    // Ranking de productos
+    const tot = {};
+    stats.forEach((x) => Object.entries(x.v).forEach(([k, n]) => { tot[k] = (tot[k] || 0) + (+n || 0); }));
+    const rank = CU_FLAT.map((it) => ({ label: it.name, value: tot[it.key] || 0, sec: it.sec })).filter((x) => x.value > 0).sort((a, b) => b.value - a.value);
+    const secTot = {};
+    rank.forEach((x) => { secTot[x.sec] = (secTot[x.sec] || 0) + x.value; });
+    // Por día de la semana (promedio de lo que entró)
+    const byDow = {};
+    money.forEach((x) => { const k = dow(x.date); (byDow[k] = byDow[k] || []).push(x.dinero); });
+    const dowItems = [1, 2, 3, 4, 5, 6, 0].filter((k) => byDow[k]).map((k) => ({ label: DIAS[k], full: 'Promedio de los ' + DIAS_L[k], value: byDow[k].reduce((a, b) => a + b, 0) / byDow[k].length, k }));
+    const bestDow = dowItems.reduce((a, x) => (!a || x.value > a.value ? x : a), null);
+    const pctY = ef + yp ? Math.round((yp / (ef + yp)) * 100) : 0;
+
+    const frases = [];
+    if (best) frases.push(`El mejor día fue el <b>${esc(larga(best.date))}</b>, con <b>${solesC(best.dinero)}</b>.`);
+    if (money.length > 1) frases.push(`En promedio entraron <b>${solesC(prom)}</b> por día.`);
+    if (rank.length) frases.push(`Lo que más se vendió fue <b>${esc(rank[0].label)}</b> (${rank[0].value}).`);
+    if (dowItems.length >= 3 && bestDow) frases.push(`Los <b>${DIAS_L[bestDow.k]}</b> son los días que más dinero entra.`);
+    if (ef + yp) frases.push(`De cada S/ 100, <b>S/ ${pctY}</b> llegaron por Yape y <b>S/ ${100 - pctY}</b> en efectivo.`);
+
+    const tile = (label, val, sub, cls = '') => `<div class="ana-tile ${cls}"><small>${label}</small><b>${val}</b>${sub ? `<em>${sub}</em>` : ''}</div>`;
+    return `${cal}
+      <div class="ana-range">${days.length === 1 ? esc(larga(days[0])) : `${esc(larga(days[0]))} al ${esc(larga(days[days.length - 1]))}`} · ${withData.length} ${withData.length === 1 ? 'día con cuentas' : 'días con cuentas'}</div>
+      <div class="ana-tiles">
+        ${tile('Dinero que entró', solesC(total), 'efectivo + yape', 'big')}
+        ${tile('Promedio por día', money.length ? solesC(prom) : '—', `${money.length} ${money.length === 1 ? 'día' : 'días'}`)}
+        ${tile('Gastos del puesto', solesC(gastos), total ? `${Math.round((gastos / total) * 100)} de cada 100 soles` : '')}
+        ${tile('Productos vendidos', units.toLocaleString('es-PE'), money.length ? `unos ${Math.round(units / Math.max(1, withData.length))} por día` : '')}
+        ${tile('Empanadas que sobraron', sob, sob ? `unas ${Math.round(sob / Math.max(1, withData.length))} por día` : 'ninguna')}
+        ${tile('Mejor día', best ? solesC(best.dinero) : '—', best ? esc(larga(best.date)) : '')}
+        ${tile('Comió la familia', fam, 'productos que no se cobraron')}
+      </div>
+      ${frases.length ? `<div class="card ana-frases"><b class="ana-ft">En pocas palabras</b><ul>${frases.map((f) => `<li>${f}</li>`).join('')}</ul></div>` : ''}
+      ${money.length ? `<h2 class="sec">Dinero que entró cada día</h2><div class="card ana-chart">${bars('din', money.map((x) => ({ label: corta(x.date), full: larga(x.date), value: x.dinero })), (v, s) => (s ? solesC(v) : 'S/ ' + v.toFixed(2)), money.length > 1 ? prom : 0)}</div>` : ''}
+      ${ef + yp ? `<h2 class="sec">Cómo pagaron</h2><div class="card ana-split"><div class="ana-sbar"><i class="ef" style="width:${100 - pctY}%"></i><i class="yp" style="width:${pctY}%"></i></div>
+        <div class="ana-sleg"><span><i class="ef"></i> Efectivo <b>${solesC(ef)}</b> (${100 - pctY}%)</span><span><i class="yp"></i> Yape <b>${solesC(yp)}</b> (${pctY}%)</span></div></div>` : ''}
+      ${rank.length ? `<h2 class="sec">Lo que más se vendió</h2><div class="card">${hbars(rank.slice(0, 10))}
+        <div class="ana-secs">${Object.entries(secTot).map(([k, n]) => `<span>${esc(k)}: <b>${n}</b></span>`).join('')}</div></div>` : ''}
+      ${withData.length > 1 ? `<h2 class="sec">Productos vendidos cada día</h2><div class="card ana-chart">${bars('uni', withData.map((x) => ({ label: corta(x.date), full: larga(x.date), value: x.units })), (v) => `${Math.round(v)} productos`, 0)}</div>` : ''}
+      ${dowItems.length >= 2 ? `<h2 class="sec">¿Qué día de la semana entra más dinero?</h2><div class="card ana-chart">${bars('dow', dowItems, (v, s) => (s ? solesC(v) : 'S/ ' + v.toFixed(2) + ' en promedio'), 0)}</div>` : ''}
+      <p class="hint pad-s">"Dinero que entró" es la suma de Efectivo y Yape que anotó el puesto. La redondilla, el pago de empanadas y el sencillo se ven en cada día.</p>`;
+  }
+  return { view };
+}
