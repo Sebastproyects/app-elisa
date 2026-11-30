@@ -376,8 +376,8 @@ function render() {
     ${headerView()}
     <main class="${tabChanged ? 'enter' : ''}">${S.preview ? `<div class="pvbar ${S.previewWrite ? 'live' : ''}"><span>${ico('eye', 18)} ${S.previewWrite ? 'Adquisición de prueba · lo que toques SE GUARDA' : 'Vista de prueba de Adquisición · solo lectura'}</span>
       <div class="pvb"><button class="alt" data-act="preview-write">${S.previewWrite ? 'Solo mirar' : 'Permitir guardar'}</button><button data-act="preview-off">Volver a Producción</button></div></div>` : ''}${banners()}${currentView()}</main>
-    <nav class="tabbar" style="--n:${tabs.length}">
-      ${tabs.map((t) => `<button class="tab ${t.id === S.tab ? 'on' : ''} ${t.id === S.tab && tabChanged ? 'pop' : ''}" data-act="tab" data-tab="${t.id}">
+    <nav class="tabbar" style="--n:${tabs.filter((t) => !t.hidden).length}">
+      ${tabs.filter((t) => !t.hidden).map((t) => `<button class="tab ${t.id === S.tab ? 'on' : ''} ${t.id === S.tab && tabChanged ? 'pop' : ''}" data-act="tab" data-tab="${t.id}">
         <span class="ti">${t.icon}</span><span>${t.label}</span>${t.badge ? `<b class="badge">${t.badge}</b>` : ''}</button>`).join('')}
     </nav>`;
   S.animSec = null; S.popKey = null; // las animaciones de un toque se juegan una sola vez
@@ -430,10 +430,11 @@ function tabsFor() {
     ];
   }
   return [
-    { id: 'reporte', label: 'Reporte', icon: ico('clipboard') },
+    { id: 'reporte', label: 'Reporte', icon: ico('basket') },
     { id: 'conteo', label: 'Llegadas', icon: ico('truck') },
-    { id: 'cuentas', label: 'Cuentas', icon: ico('coins') },
-    { id: 'avisos', label: 'Avisos', icon: ico('bell'), badge: overdueItems().length },
+    { id: 'cuentas', label: 'Cuentas', icon: ico('clipboard') },
+    { id: 'dinero', label: 'Dinero', icon: ico('coins') },
+    { id: 'avisos', label: 'Avisos', icon: ico('bell'), badge: overdueItems().length, hidden: true }, // se abre desde arriba
     { id: 'ajustes', label: 'Más', icon: ico('sliders') },
   ];
 }
@@ -443,7 +444,11 @@ function headerView() {
     admin: 'Adquisición', puesto1: 'Puesto 1', puesto2: 'Puesto 2', produccion: 'Producción',
   };
   const pend = Object.values(S.users).filter((u) => u.role === 'pending').length;
-  const call = !isAdmin()
+  const isPuesto = ['puesto1', 'puesto2'].includes(role());
+  const nAv = isPuesto ? overdueItems().length : 0;
+  const call = isPuesto
+    ? `<button class="call ${S.tab === 'avisos' ? 'on' : ''}" data-act="tab" data-tab="avisos">${ico('bell', 18)} <span>Avisos</span>${nAv ? `<b class="badge">${nAv}</b>` : ''}</button>`
+    : !isAdmin()
     ? `<button class="call" data-act="call">${ico('phone', 18)} <span>Llamar a Elisa</span></button>`
     : (isAdmin() ? `<button class="call add" data-act="people-open" aria-label="Personas y solicitudes">${ico('userplus', 22)}${pend ? `<b class="badge">${pend}</b>` : ''}</button>` : '');
   return `<header><div class="hc"><div class="hl">${LOGO.replace('class="logo"','class="hlogo"')}</div><div class="ht"><div class="hn">${titles[role()]}</div>
@@ -475,6 +480,7 @@ function currentView() {
     case 'comprar': return comprarView();
     case 'preparar': return prepararView();
     case 'cuentas': return cuentasView();
+    case 'dinero': return dineroView();
     case 'avisos': return S.sub === 'cuentas' ? cuentasAdminView() : avisosView();
     case 'ajustes':
       if (S.sub === 'catalogo' && isAdmin()) return catalogoView();
@@ -1191,6 +1197,7 @@ function ajustesView() {
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent);
   const pushTxt = { granted: '✅ Avisos activados en este celular', denied: '🚫 Bloqueados. Actívalos en los ajustes del celular para esta app.', default: 'Todavía no activados', unsupported: ios ? 'En iPhone solo funcionan desde la app agregada a la pantalla de inicio (iOS 16.4 o más).' : 'Este navegador no permite avisos.', unknown: '…' }[S.push];
   return `<div class="card slim"><div class="nm">${esc(S.me.name)}</div><div class="sb">${esc(S.me.email)} · ${esc(ROLES[S.me.role])}</div></div>
+  ${['puesto1', 'puesto2'].includes(role()) ? `<div class="pad"><button class="btn xl" data-act="call">${ico('phone', 20)} Llamar a la señora Elisa</button></div>` : ''}
   <h2 class="sec">Letra</h2>
   <div class="seg">${[['Normal', 0], ['Grande', 1], ['Muy grande', 2]].map(([l, v]) =>
     `<button class="${S.font === v ? 'on' : ''}" data-act="font" data-v="${v}">${l}</button>`).join('')}</div>
@@ -1369,6 +1376,10 @@ function cuentasView() {
   const owner = cuOwner(); const date = dayKey();
   return `<div class="cu">${CU.view(owner, date, cuDoc(owner, date), cuHelpers(owner, date))}<input type="file" id="cuFile" accept="image/*" capture="environment" data-field="cufile" hidden></div>`;
 }
+function dineroView() {
+  const owner = cuOwner(); const date = dayKey();
+  return `<div class="cu">${CU.dineroView(owner, date, cuDoc(owner, date))}</div>`;
+}
 function cuOwners() { return ['p1', 'p2'].filter((o) => o === 'p1' || Object.values(S.products).some((p) => p.owner === o)); }
 function cuentasLink() {
   return cuOwners().map((o) => {
@@ -1393,12 +1404,13 @@ function renderCuPick() {
   const w = CUENTAS.people.find((x) => x.id === z.w);
   const d = cuDoc();
   const title = z.w === 'desayuno' ? 'Desayuno de las trabajadoras' : `Lo que comió ${z.w === 'familiar' ? (d.famName || 'el familiar') : (w ? w.name : '')}`;
+  // (la cuadrícula es la misma de Ventas: foto, y debajo − cantidad +)
   const grid = CU.pickGrid(z.w, d);
   const old = sh.querySelector('.cu-pwrap');
   if (old && sh.classList.contains('open')) { const sc = old.scrollTop; old.innerHTML = grid; old.scrollTop = sc; return; }
   sh.innerHTML = `<div class="scrim" data-act="sheet-close"></div>
     <div class="panel cu-panel"><div class="grab"></div><h3>${esc(title)}</h3>
-      <div class="hint">Toca cada cosa una vez por cada unidad. Para quitar, usa el − en la lista.</div>
+      <div class="hint">Toca la foto o el + para sumar, y el − para quitar.</div>
       <div class="cu-pwrap">${grid}</div>
       <div class="row"><button class="btn primary" data-act="sheet-close">Listo</button></div></div>`;
   sh.classList.remove('closing'); sh.classList.add('open'); sheetIn(sh, z);

@@ -4,9 +4,10 @@ import { CUENTAS } from './catalog.js';
 
 // Fotos de referencia que vienen con la app (fondo blanco). Una foto tomada en la app las reemplaza.
 const REF = new Set(['s_lechon', 's_pollo', 's_cabeza', 'quinua', 'pina', 'mara', 'j_surtido', 'j_papaya', 'j_platano', 'j_fresa', 'j_pina',
-  'j_mango', 'j_guayaba', 'j_melon', 'gelatina', 'empanada', 'arabe', 'saltena', 'papa_rell', 'quinua_p', 'pina_p']);
+  'j_mango', 'j_guayaba', 'j_melon', 'gelatina', 'empanada', 'arabe', 'saltena', 'papa_rell', 'quinua_p', 'pina_p',
+  'm_redondilla', 'm_efectivo', 'm_sencillo', 'm_yape']);
 // Productos del catálogo (Sobró) que usan una de esas fotos.
-const REF_ALIAS = { emp_queso: 'empanada', emp_pizza: 'empanada', emp_pollo: 'empanada', emp_mixta: 'empanada', emp_arabe: 'arabe', agua_pina: 'pina', agua_mara: 'mara' };
+const REF_ALIAS = { emp_queso: 'empanada', emp_pizza: 'empanada', emp_pollo: 'empanada', emp_mixta: 'empanada', emp_arabe: 'arabe', agua_pina: 'pina', agua_mara: 'mara', m_empanadas: 'empanada' };
 const refOf = (key) => (REF.has(key) ? key : REF_ALIAS[key] || null);
 
 // Todo lo que se cuenta, ya separado en grande / pequeño cuando corresponde.
@@ -48,32 +49,36 @@ export function makeCuentas(h) {
     if (refOf(key)) return `<img class="cu-img ref ${cls}" src="fotos/${refOf(key)}.jpg" alt="" loading="lazy">`;
     return `<span class="cu-img none ${cls}"><span>${esc(name)}</span></span>`;
   };
-  const photoBtn = (key, name, inner, act) => (S.cuEdit
-    ? `<button class="cu-ph edit" data-act="cu-photo" data-k="${key}">${inner}<span class="cu-cam">${ico('camera', 18)} ${S.photos[key] || refOf(key) ? 'Cambiar' : 'Poner foto'}</span></button>`
-    : act ? `<button class="cu-ph" ${act}>${inner}</button>` : `<div class="cu-ph">${inner}</div>`);
+  const photoBtn = (key, name, inner, act) => (act ? `<button class="cu-ph" ${act}>${inner}</button>` : `<div class="cu-ph">${inner}</div>`);
 
   const stepper = (attrs, n) => `<div class="cu-st"><button ${attrs} data-d="-1" aria-label="uno menos" ${n ? '' : 'disabled'}>−</button><b>${n}</b><button ${attrs} data-d="1" aria-label="uno más">+</button></div>`;
 
-  function ventasStep(d) {
-    const v = d.v || {};
-    return CUENTAS.ventas.map((g) => {
-      const tot = g.items.reduce((a, it) => a + (it.sizes ? (+v[it.id + '_g'] || 0) + (+v[it.id + '_p'] || 0) : (+v[it.id] || 0)), 0);
-      return `<h2 class="sec">${esc(g.sec)} <span class="cu-tot">${tot}</span></h2><div class="cu-grid">${g.items.map((it) => {
+  // Cuadrícula de fotos con contador. "act" arma los atributos del botón para cada clave
+  // (ventas: cu-v; lo que comió alguien: cu-c con su nombre).
+  function grid(groups, vals, act, withTot = true) {
+    return groups.map((g) => {
+      const tot = g.items.reduce((a, it) => a + (it.sizes ? (+vals[it.id + '_g'] || 0) + (+vals[it.id + '_p'] || 0) : (+vals[it.id] || 0)), 0);
+      return `<h2 class="sec">${esc(g.sec)}${withTot ? ` <span class="cu-tot">${tot}</span>` : ''}</h2><div class="cu-grid">${g.items.map((it) => {
         if (it.sizes) {
           const gk = it.id + '_g'; const pk = it.id + '_p';
-          return `<div class="cu-card ${(+v[gk] || +v[pk]) ? 'has' : ''}"><div class="cu-ph2">
-            <div>${photoBtn(it.id, it.name, photo(it.id, it.name))}<small>Grande</small></div>
-            <div>${photoBtn(pk, it.name, photo(pk, it.name))}<small>Pequeña</small></div></div>
+          return `<div class="cu-card ${(+vals[gk] || +vals[pk]) ? 'has' : ''}"><div class="cu-ph2">
+            <div><button class="cu-ph" ${act(gk)} data-d="1" aria-label="Sumar ${esc(it.name)} grande">${photo(it.id, it.name)}${+vals[gk] ? `<b class="cu-badge">${vals[gk]}</b>` : ''}</button><small>Grande</small></div>
+            <div><button class="cu-ph" ${act(pk)} data-d="1" aria-label="Sumar ${esc(it.name)} pequeña">${photo(pk, it.name)}${+vals[pk] ? `<b class="cu-badge">${vals[pk]}</b>` : ''}</button><small>Pequeña</small></div></div>
             <div class="cu-nm">${esc(it.name)}</div>
-            <div class="cu-sz"><span>Grande</span>${stepper(`data-act="cu-v" data-k="${gk}"`, +v[gk] || 0)}</div>
-            <div class="cu-sz"><span>Pequeña</span>${stepper(`data-act="cu-v" data-k="${pk}"`, +v[pk] || 0)}</div></div>`;
+            <div class="cu-sz"><span>Grande</span>${stepper(act(gk), +vals[gk] || 0)}</div>
+            <div class="cu-sz"><span>Pequeña</span>${stepper(act(pk), +vals[pk] || 0)}</div></div>`;
         }
-        const n = +v[it.id] || 0;
-        return `<div class="cu-card ${n ? 'has' : ''} ${S.popKey === 'cu:' + it.id ? 'pop' : ''}">${photoBtn(it.id, it.name,
-          photo(it.id, it.name) + (n ? `<b class="cu-badge">${n}</b>` : ''), `data-act="cu-v" data-k="${it.id}" data-d="1" aria-label="Sumar un ${esc(it.name)}"`)}
-          <div class="cu-nm">${esc(it.name)}</div>${stepper(`data-act="cu-v" data-k="${it.id}"`, n)}</div>`;
+        const n = +vals[it.id] || 0;
+        return `<div class="cu-card ${n ? 'has' : ''} ${S.popKey === 'cu:' + it.id ? 'pop' : ''}"><button class="cu-ph" ${act(it.id)} data-d="1" aria-label="Sumar ${esc(it.name)}">${photo(it.id, it.name)}${n ? `<b class="cu-badge">${n}</b>` : ''}</button>
+          <div class="cu-nm">${esc(it.name)}</div>${stepper(act(it.id), n)}</div>`;
       }).join('')}</div>`;
-    }).join('') + '<p class="hint pad-s">Toca la foto para sumar uno. Pueden anotar desde varios celulares a la vez.</p>';
+    }).join('');
+  }
+  const CONSUMO = [...CUENTAS.ventas, { sec: 'Empanadas y otros', items: CUENTAS.extra }];
+
+  function ventasStep(d) {
+    return grid(CUENTAS.ventas, d.v || {}, (k) => `data-act="cu-v" data-k="${k}"`)
+      + '<p class="hint pad-s">Toca la foto para sumar uno. Pueden anotar desde varios celulares a la vez.</p>';
   }
 
   function whoCard(w, d) {
@@ -81,14 +86,14 @@ export function makeCuentas(h) {
     const isFam = w.id === 'familiar'; const isDes = w.id === 'desayuno';
     const famVal = S.cuDraft.cuFam ?? d.famName ?? '';
     return `<div class="card cu-who">
-      <div class="cu-wh">${isDes ? '' : `<span class="cu-av">${photoBtn('p_' + w.id, w.name, photo('p_' + w.id, w.name.slice(0, 1)))}</span>`}
+      <div class="cu-wh">${isDes ? '' : `<span class="cu-av"><span class="cu-ph">${photo('p_' + w.id, w.name.slice(0, 1))}</span></span>`}
         <div class="cu-wn">${isFam ? `<input id="cuFam" data-field="cufam" placeholder="Familiar: escribe su nombre" value="${esc(famVal)}" autocomplete="off">` : `<b>${esc(w.name)}</b>`}
         <small>${isDes ? 'Lo que comen las chicas en su desayuno' : 'No paga'}</small></div>
         ${items.length ? `<span class="cu-tot">${sumMap(Object.fromEntries(items))}</span>` : ''}</div>
       ${items.length ? `<div class="cu-chips">${items.map(([k, n]) => {
         const it = CU_BY[k] || { name: k, ph: k };
-        return `<div class="cu-chip"><span class="cu-mini">${photo(it.ph, it.name.slice(0, 1))}</span><span class="t">${esc(it.name)}</span><b>×${n}</b>
-          <button data-act="cu-c" data-w="${w.id}" data-k="${k}" data-d="-1" aria-label="Quitar uno">−</button></div>`;
+        return `<div class="cu-chip"><span class="cu-mini">${photo(it.ph, it.name.slice(0, 1))}</span><span class="t">${esc(it.name)}</span>
+          ${stepper(`data-act="cu-c" data-w="${w.id}" data-k="${k}"`, +n)}</div>`;
       }).join('')}</div>` : ''}
       <button class="btn small cu-add" data-act="cu-pick" data-w="${w.id}">${ico('plus', 18)} ${items.length ? 'Agregar más' : isDes ? 'Anotar el desayuno' : 'Anotar lo que comió'}</button>
     </div>`;
@@ -101,14 +106,7 @@ export function makeCuentas(h) {
   }
 
   function pickGrid(w, d) {
-    const m = (d.c || {})[w] || {};
-    const groups = {};
-    CU_ALL.forEach((it) => { (groups[it.sec] = groups[it.sec] || []).push(it); });
-    return Object.entries(groups).map(([sec, its]) => `<div class="lbl">${esc(sec)}</div><div class="cu-pgrid">${its.map((it) => {
-      const n = +m[it.key] || 0;
-      return `<button class="cu-pk ${n ? 'on' : ''}" data-act="cu-c" data-w="${w}" data-k="${it.key}" data-d="1">
-        ${photo(it.ph, it.name)}${n ? `<b class="cu-badge">${n}</b>` : ''}<span>${esc(it.name)}</span></button>`;
-    }).join('')}</div>`).join('');
+    return grid(CONSUMO, (d.c || {})[w] || {}, (k) => `data-act="cu-c" data-w="${w}" data-k="${k}"`, false);
   }
 
   function sobroStep(owner, h2) {
@@ -153,31 +151,38 @@ export function makeCuentas(h) {
       }).join('')}`;
   }
 
-  const STEPS = [['ventas', 'Ventas'], ['familia', 'Familia'], ['sobro', 'Sobró'], ['dinero', 'Dinero']];
+  const STEPS = [['ventas', 'Ventas'], ['familia', 'Familia'], ['sobro', 'Sobró']];
 
   function view(owner, date, d, h2) {
     const step = S.cuStep || 'ventas';
     const i = STEPS.findIndex((s) => s[0] === step);
     const vt = sumMap(d.v);
     const cTot = Object.values(d.c || {}).reduce((a, m) => a + sumMap(m), 0);
-    const counts = { ventas: vt, familia: cTot, dinero: Object.values(d.money || {}).filter((x) => parseMoney(x) !== null).length };
+    const counts = { ventas: vt, familia: cTot };
     const sent = d.sentAt ? `<span class="pill ok">${ico('check', 14)} Enviado ${hhmm(d.sentAt)}</span>` : '<span class="pill wait">Sin enviar</span>';
     let body = '';
     if (step === 'ventas') body = ventasStep(d);
     else if (step === 'familia') body = familiaStep(d);
-    else if (step === 'sobro') body = sobroStep(owner, h2);
-    else body = dineroStep(d);
+    else body = sobroStep(owner, h2);
     const next = STEPS[i + 1];
     return `<div class="cu-top"><div><b>Cuentas de hoy</b><small>${esc(fechaLarga(date))}</small></div>${sent}</div>
       <div class="cu-steps">${STEPS.map(([id, label], k) => `<button class="cu-s ${id === step ? 'on' : ''} ${k < i ? 'done' : ''}" data-act="cu-step" data-s="${id}">
         <i>${k + 1}</i><span>${label}</span>${counts[id] ? `<small>${counts[id]}</small>` : ''}</button>`).join('')}</div>
-      ${S.cuEdit ? `<div class="banner">${ico('camera', 22)}<span>Toca un recuadro para tomarle una foto al producto.</span><button class="btn small primary" data-act="cu-edit">Listo</button></div>` : ''}
       ${body}
       <div class="cu-foot">
         ${next ? `<button class="btn primary xl" data-act="cu-step" data-s="${next[0]}">Siguiente: ${next[1]} ${ico('right', 20)}</button>`
-    : `<button class="btn primary xl" data-act="cu-send">${ico('send', 20)} ${d.sentAt ? 'Volver a enviar las cuentas' : 'Enviar las cuentas a la señora Elisa'}</button>
-           ${d.sentAt ? `<p class="hint">Enviadas a las ${hhmm(d.sentAt)}${d.sentByName ? ' por ' + esc(d.sentByName.split(' ')[0]) : ''}. Si cambias algo, vuelve a enviarlas.</p>` : ''}`}
-        ${S.cuEdit ? '' : `<button class="linkbtn" data-act="cu-edit">${ico('camera', 18)} Poner o cambiar fotos</button>`}
+    : `<button class="btn primary xl" data-act="tab" data-tab="dinero">Siguiente: Dinero ${ico('right', 20)}</button>`}
+      </div>`;
+  }
+
+  // Pestaña Dinero: gastos, montos y el envío de las cuentas del día.
+  function dineroView(owner, date, d) {
+    const sent = d.sentAt ? `<span class="pill ok">${ico('check', 14)} Enviado ${hhmm(d.sentAt)}</span>` : '<span class="pill wait">Sin enviar</span>';
+    return `<div class="cu-top"><div><b>Dinero de hoy</b><small>${esc(fechaLarga(date))}</small></div>${sent}</div>
+      ${dineroStep(d)}
+      <div class="cu-foot">
+        <button class="btn primary xl" data-act="cu-send">${ico('send', 20)} ${d.sentAt ? 'Volver a enviar las cuentas' : 'Enviar las cuentas a la señora Elisa'}</button>
+        ${d.sentAt ? `<p class="hint">Enviadas a las ${hhmm(d.sentAt)}${d.sentByName ? ' por ' + esc(d.sentByName.split(' ')[0]) : ''}. Si cambias algo, vuelve a enviarlas.</p>` : '<p class="hint">Se envían las ventas, la familia, lo que sobró y el dinero.</p>'}
       </div>`;
   }
 
@@ -227,5 +232,5 @@ export function makeCuentas(h) {
       <h2 class="sec">Gastos</h2><div class="card cu-sum-card">${gs}</div>`;
   }
 
-  return { view, summary, pickGrid, photo };
+  return { view, dineroView, summary, pickGrid, photo };
 }

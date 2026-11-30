@@ -342,7 +342,7 @@ button:active{transform:scale(.97)}
 .cu-top>div{display:flex;flex-direction:column;flex:1;line-height:1.15}
 .cu-top b{font-size:1.25rem} .cu-top small{color:var(--muted);font-size:.8rem}
 .cu-top .pill{margin-left:0}
-.cu-steps{position:sticky;top:var(--hh,72px);z-index:5;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px 12px;background:var(--bg)}
+.cu-steps{position:sticky;top:var(--hh,72px);z-index:5;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px 12px;background:var(--bg)}
 .cu-s{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 4px 6px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);font-size:.74rem;font-weight:700;color:var(--muted);position:relative}
 .cu-s i{font-style:normal;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--soft);font-size:.78rem}
 .cu-s.on{border-color:var(--brand);color:var(--brand);background:var(--brand-soft)}
@@ -454,3 +454,11 @@ button:active{transform:scale(.97)}
 .cu-ph2 small{font-size:.66rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .cu-ph2 .cu-img.ref{object-fit:cover;padding:0;transform:scale(1.15)}
 .cu-ph2>div:last-child .cu-img.ref{transform:scale(.92) translateY(4%)}
+.call{position:relative}
+.call.on{background:rgba(255,255,255,.36)}
+.call .badge{position:absolute;top:-6px;left:auto;right:-4px}
+.cu-chip .cu-st{flex:none;width:132px}
+.cu-chip .cu-st button{width:38px;height:38px;color:var(--brand);font-size:1.2rem}
+.cu-chip .cu-st b{font-size:1.05rem}
+.cu-panel .cu-grid{margin:0}
+.cu-panel .sec{margin:14px 2px 6px}
