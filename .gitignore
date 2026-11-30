@@ -2,3 +2,4 @@ node_modules/
 public/
 public-test/
 .DS_Store
+backup/

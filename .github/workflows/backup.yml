@@ -1,0 +1,29 @@
+name: Copia de seguridad
+
+# Todos los días a las 23:40 (hora de Lima) guarda una copia de toda la base de datos.
+# La copia queda 60 días en Actions → "Copia de seguridad" → la ejecución → Artifacts.
+on:
+  schedule:
+    - cron: '40 4 * * *'
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: scheduler/package-lock.json
+      - run: npm ci --prefix scheduler
+      - run: node scheduler/backup.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: copia-firestore
+          path: backup/*.json.gz
+          retention-days: 60

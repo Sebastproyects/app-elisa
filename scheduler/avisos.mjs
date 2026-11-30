@@ -64,6 +64,13 @@ async function send(roles, payload, { exceptUid } = {}) {
 async function immediate() {
   const snap = await db.collection('alerts').where('sent', '==', false).limit(50).get();
   for (const doc of snap.docs) {
+    // Se "reserva" el aviso antes de enviarlo: si otro programador corre al mismo tiempo, no sale doble.
+    const mine = await db.runTransaction(async (tx) => {
+      const cur = await tx.get(doc.ref);
+      if (!cur.exists || cur.data().sent !== false) return false;
+      tx.update(doc.ref, { sent: true, sentAt: nowMs }); return true;
+    });
+    if (!mine) continue;
     const a = doc.data();
     const stale = nowMs - (a.createdAt || nowMs) > 3 * 3600 * 1000;
     if (!stale && a.kind) {
@@ -83,7 +90,7 @@ async function immediate() {
         url: './',
       }, { exceptUid: a.by });
     }
-    await doc.ref.update({ sent: true, sentAt: nowMs, skipped: stale });
+    if (stale) await doc.ref.update({ skipped: true });
   }
 }
 

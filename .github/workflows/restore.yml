@@ -1,0 +1,49 @@
+name: Restaurar copia de seguridad
+
+# Se corre a mano desde Actions. Primero SIEMPRE en modo revisión (no cambia nada).
+# Para restaurar de verdad, escribir RESTAURAR en "confirmar".
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Número de la ejecución de "Copia de seguridad" (está en su URL: .../actions/runs/NÚMERO)'
+        required: true
+      colecciones:
+        description: 'Qué restaurar, separado por comas (vacío = todo). Ej: status,counts,cuentas'
+        required: false
+        default: ''
+      confirmar:
+        description: 'Escribe RESTAURAR para cambiar los datos. Si lo dejas vacío, solo muestra qué cambiaría.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: scheduler/package-lock.json
+      - run: npm ci --prefix scheduler
+      - uses: actions/download-artifact@v4
+        with:
+          name: copia-firestore
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: backup
+      - name: Restaurar
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COLS: ${{ inputs.colecciones }}
+          CONFIRMAR: ${{ inputs.confirmar }}
+        run: |
+          f=$(ls backup/*.json.gz | head -1)
+          if [ "$CONFIRMAR" = "RESTAURAR" ]; then node scheduler/restore.mjs "$f" "$COLS" --aplicar; else node scheduler/restore.mjs "$f" "$COLS"; fi
